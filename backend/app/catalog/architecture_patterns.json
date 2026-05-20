@@ -1,0 +1,72 @@
+[
+  {
+    "id": "ai_document_processing_pipeline",
+    "name": "AI Document Processing Pipeline",
+    "description": "Ingests documents, triggers processing, extracts structured fields, stores results, and serves dashboards.",
+    "best_for": ["Forms processing", "Invoice extraction", "Operational document automation"],
+    "not_best_for": ["General conversational AI", "High-frequency event streams", "Pure batch ETL without documents"],
+    "typical_flow": ["User upload", "Blob storage", "Event trigger", "Processing worker", "Document extraction", "Database", "Dashboard"],
+    "recommended_services": ["azure_blob_storage", "azure_event_grid", "azure_functions", "azure_ai_document_intelligence", "azure_database_for_postgresql", "application_insights"],
+    "required_layers": ["ingestion", "processing", "persistence", "presentation", "observability"],
+    "optional_layers": ["human_review", "dead_letter", "key_management"],
+    "common_risks": ["Sensitive document handling", "Missing retry/dead-letter handling", "No manual review path for low confidence extraction"],
+    "validation_rules": ["Require security notes on storage and database nodes", "Require monitoring", "Recommend dead-letter storage for event delivery"],
+    "example_prompts": ["Plan a document extraction pipeline for invoices", "Design a secure pipeline for uploaded PDF processing"]
+  },
+  {
+    "id": "etl_data_pipeline",
+    "name": "ETL Data Pipeline",
+    "description": "Extracts source data, lands it raw, transforms it, publishes curated data, and supports analytics.",
+    "best_for": ["Scheduled ingestion", "Data warehouse loading", "Curated analytics datasets"],
+    "not_best_for": ["Millisecond event handling", "Interactive app transactions", "Document OCR workflows"],
+    "typical_flow": ["Data source", "Orchestration", "Raw storage", "Transformation", "Curated storage", "Analytics"],
+    "recommended_services": ["azure_data_factory", "azure_blob_storage", "microsoft_fabric_synapse", "azure_key_vault", "azure_monitor"],
+    "required_layers": ["source", "ingestion", "raw", "transform", "curated", "serving", "observability"],
+    "optional_layers": ["data_quality", "catalog", "governance"],
+    "common_risks": ["No raw replay layer", "No data quality checks", "Secrets embedded in pipeline configuration"],
+    "validation_rules": ["Require raw storage layer", "Require curated storage layer", "Recommend monitoring and alert routing"],
+    "example_prompts": ["Design an hourly ETL pipeline from SQL to analytics", "Plan a governed raw-to-curated data pipeline"]
+  },
+  {
+    "id": "rag_pipeline",
+    "name": "RAG Pipeline",
+    "description": "Indexes approved documents into a retrieval layer and serves retrieval-backed user experiences.",
+    "best_for": ["Knowledge retrieval", "Document question answering", "Grounded chat experiences"],
+    "not_best_for": ["Authoritative transactional decisions without review", "Unapproved sensitive content", "Simple keyword-only search"],
+    "typical_flow": ["Documents", "Storage", "Chunking", "Embedding", "Vector index", "API", "Chat UI"],
+    "recommended_services": ["azure_blob_storage", "azure_functions", "azure_openai", "azure_ai_search", "application_insights", "azure_key_vault"],
+    "required_layers": ["source", "ingestion", "indexing", "retrieval", "serving", "observability"],
+    "optional_layers": ["content_safety", "feedback", "evaluation"],
+    "common_risks": ["Missing permission filters", "Stale index", "No source citation handling", "Sensitive data sent to model without approval"],
+    "validation_rules": ["Require retrieval-time authorization notes", "Require observability", "Require source metadata on chunks"],
+    "example_prompts": ["Plan a document retrieval pipeline for internal policies", "Design a secure RAG architecture with source filtering"]
+  },
+  {
+    "id": "event_driven_processing",
+    "name": "Event-Driven Processing",
+    "description": "Uses events or messages to decouple producers from asynchronous processing consumers.",
+    "best_for": ["Reactive workflows", "Asynchronous integration", "Decoupled processing", "Bursty workloads"],
+    "not_best_for": ["Strict synchronous request chains", "Complex long-running workflows without orchestration"],
+    "typical_flow": ["Producer", "Event router or broker", "Queue/topic", "Worker", "Persistence", "Monitoring"],
+    "recommended_services": ["azure_event_grid", "azure_service_bus", "azure_functions", "azure_monitor", "application_insights"],
+    "required_layers": ["producer", "eventing", "processing", "observability"],
+    "optional_layers": ["dead_letter", "replay", "idempotency_store"],
+    "common_risks": ["No retry policy", "No dead-letter handling", "Duplicate processing", "Missing idempotency"],
+    "validation_rules": ["Require queue/retry/dead-letter mechanism", "Recommend idempotency strategy", "Require monitoring"],
+    "example_prompts": ["Plan an event-driven image processing workflow", "Design an asynchronous order processing architecture"]
+  },
+  {
+    "id": "analytics_reporting_pipeline",
+    "name": "Analytics Reporting Pipeline",
+    "description": "Publishes curated business data to a reporting or dashboarding layer.",
+    "best_for": ["Operational dashboards", "BI reporting", "KPI monitoring", "Executive analytics"],
+    "not_best_for": ["Raw ingestion only", "Transactional APIs", "Unmodeled source data ownership"],
+    "typical_flow": ["Curated data", "Analytics model", "Semantic layer", "Reports", "Access control"],
+    "recommended_services": ["microsoft_fabric_synapse", "power_bi", "azure_sql_database", "azure_monitor"],
+    "required_layers": ["curated", "serving", "presentation", "security", "observability"],
+    "optional_layers": ["data_quality", "semantic_model", "row_level_security"],
+    "common_risks": ["No row-level security", "No refresh monitoring", "No curated source of truth"],
+    "validation_rules": ["Require serving/reporting layer for analytics outputs", "Recommend access auditing", "Recommend semantic ownership"],
+    "example_prompts": ["Plan a reporting architecture for curated sales data", "Design a Power BI dashboard pipeline from a warehouse"]
+  }
+]

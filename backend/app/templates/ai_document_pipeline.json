@@ -1,0 +1,357 @@
+{
+  "template_id": "ai_document_pipeline",
+  "project": {
+    "name": "AI Document Processing Pipeline",
+    "description": "Processes uploaded business documents into structured records for reporting.",
+    "cloud_provider": "Azure",
+    "architecture_type": "event-driven document processing",
+    "assumptions": [
+      "Users upload PDF or image documents through an authenticated portal.",
+      "Structured extraction results are stored for dashboard reporting.",
+      "Human review may be added later for low-confidence extraction results."
+    ],
+    "open_questions": [
+      "What document formats and maximum file sizes must be supported?",
+      "What retention period applies to source documents and extracted fields?"
+    ]
+  },
+  "requirements": {
+    "business_goal": "Reduce manual document entry by extracting and storing document fields automatically.",
+    "data_sources": [
+      "User uploaded documents"
+    ],
+    "outputs": [
+      "Structured document records",
+      "Operational dashboard"
+    ],
+    "frequency": "Near real time after each upload",
+    "sensitivity": "Contains potentially confidential business documents and personal data."
+  },
+  "nodes": [
+    {
+      "id": "user_upload",
+      "label": "User Upload",
+      "azure_service": "Azure App Service",
+      "category": "interface",
+      "layer": "ingestion",
+      "purpose": "Allows authenticated users to submit documents for processing.",
+      "inputs": [
+        "PDF files",
+        "Image files",
+        "Upload metadata"
+      ],
+      "outputs": [
+        "Document binary",
+        "Uploader identity",
+        "Submission timestamp"
+      ],
+      "security_notes": [
+        "Require authentication and authorization before upload.",
+        "Validate file type and size before accepting content.",
+        "Use HTTPS only."
+      ],
+      "reasoning": "A user-facing upload boundary separates identity, validation, and submission concerns from downstream processing."
+    },
+    {
+      "id": "blob_storage",
+      "label": "Azure Blob Storage",
+      "azure_service": "Azure Blob Storage",
+      "category": "storage",
+      "layer": "ingestion",
+      "purpose": "Stores raw uploaded documents in a durable object store.",
+      "inputs": [
+        "Document binary",
+        "Upload metadata"
+      ],
+      "outputs": [
+        "Blob created event",
+        "Document URI"
+      ],
+      "security_notes": [
+        "Enable encryption at rest.",
+        "Use private containers and managed identity access.",
+        "Apply lifecycle policies for document retention."
+      ],
+      "reasoning": "Blob Storage is a durable landing zone for unstructured files and can trigger downstream event processing."
+    },
+    {
+      "id": "event_grid",
+      "label": "Azure Event Grid",
+      "azure_service": "Azure Event Grid",
+      "category": "eventing",
+      "layer": "orchestration",
+      "purpose": "Publishes blob creation events to processing workers.",
+      "inputs": [
+        "Blob created event"
+      ],
+      "outputs": [
+        "Processing event"
+      ],
+      "security_notes": [
+        "Restrict event subscriptions to approved endpoints.",
+        "Use managed identity or signed webhook validation where applicable."
+      ],
+      "reasoning": "Event Grid decouples upload storage from processing and supports near-real-time activation."
+    },
+    {
+      "id": "azure_function",
+      "label": "Azure Function",
+      "azure_service": "Azure Functions",
+      "category": "compute",
+      "layer": "processing",
+      "purpose": "Coordinates document extraction and persistence after a storage event.",
+      "inputs": [
+        "Processing event",
+        "Document URI"
+      ],
+      "outputs": [
+        "Document extraction request",
+        "Normalized extraction result"
+      ],
+      "security_notes": [
+        "Use managed identity for Blob Storage, Document Intelligence, and database access.",
+        "Store secrets in Key Vault if secrets are unavoidable.",
+        "Log correlation IDs without logging document content."
+      ],
+      "reasoning": "A serverless function is sufficient for event-triggered orchestration and can scale with upload volume."
+    },
+    {
+      "id": "document_intelligence",
+      "label": "Azure AI Document Intelligence",
+      "azure_service": "Azure AI Document Intelligence",
+      "category": "ai_service",
+      "layer": "processing",
+      "purpose": "Extracts text, tables, and structured fields from uploaded documents.",
+      "inputs": [
+        "Document extraction request"
+      ],
+      "outputs": [
+        "Extracted fields",
+        "Confidence scores"
+      ],
+      "security_notes": [
+        "Use private endpoints where required.",
+        "Review regional data processing requirements.",
+        "Avoid sending unnecessary metadata to the extraction service."
+      ],
+      "reasoning": "Document Intelligence provides a managed extraction capability without building OCR and field parsing from scratch."
+    },
+    {
+      "id": "postgresql",
+      "label": "PostgreSQL",
+      "azure_service": "Azure Database for PostgreSQL",
+      "category": "database",
+      "layer": "persistence",
+      "purpose": "Stores normalized extracted fields and processing status.",
+      "inputs": [
+        "Normalized extraction result",
+        "Confidence scores"
+      ],
+      "outputs": [
+        "Query-ready records"
+      ],
+      "security_notes": [
+        "Enable encryption at rest and in transit.",
+        "Restrict network access to private endpoints or trusted services.",
+        "Apply role-based access to extracted data tables."
+      ],
+      "reasoning": "A relational database supports reporting queries, audit fields, and structured data quality checks."
+    },
+    {
+      "id": "dashboard",
+      "label": "Dashboard",
+      "azure_service": "Power BI",
+      "category": "analytics",
+      "layer": "presentation",
+      "purpose": "Presents processed document metrics and extracted business fields.",
+      "inputs": [
+        "Query-ready records"
+      ],
+      "outputs": [
+        "Business reports",
+        "Exception views"
+      ],
+      "security_notes": [
+        "Enforce row-level security where needed.",
+        "Avoid exposing raw document content unless explicitly approved.",
+        "Audit dashboard access."
+      ],
+      "reasoning": "A dashboard closes the loop by turning extracted fields into operational visibility."
+    },
+    {
+      "id": "monitoring",
+      "label": "Application Insights",
+      "azure_service": "Azure Monitor Application Insights",
+      "category": "observability",
+      "layer": "operations",
+      "purpose": "Tracks function execution, dependency calls, failures, and latency.",
+      "inputs": [
+        "Telemetry",
+        "Dependency metrics"
+      ],
+      "outputs": [
+        "Alerts",
+        "Operational logs"
+      ],
+      "security_notes": [
+        "Scrub sensitive document payloads from telemetry.",
+        "Restrict log access to operations staff."
+      ],
+      "reasoning": "Observability is required to detect failed extraction, database errors, and latency spikes."
+    }
+  ],
+  "edges": [
+    {
+      "source": "user_upload",
+      "target": "blob_storage",
+      "label": "Upload document",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "PDF, PNG, JPG",
+        "protocol": "HTTPS",
+        "retry_strategy": "Client retry with idempotent upload token",
+        "encryption": "TLS in transit, storage encryption at rest",
+        "metadata": {
+          "contains_binary": true,
+          "expected_size": "Up to business-approved upload limit"
+        }
+      },
+      "flow_type": "request_response",
+      "description": "Authenticated users upload documents into protected object storage."
+    },
+    {
+      "source": "blob_storage",
+      "target": "event_grid",
+      "label": "Emit blob created event",
+      "payload_metadata": {
+        "data_classification": "internal",
+        "format": "CloudEvent JSON",
+        "protocol": "Azure event subscription",
+        "retry_strategy": "Event Grid delivery retry",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "event_name": "Microsoft.Storage.BlobCreated"
+        }
+      },
+      "flow_type": "event",
+      "description": "A blob creation event starts the processing flow."
+    },
+    {
+      "source": "event_grid",
+      "target": "azure_function",
+      "label": "Invoke processor",
+      "payload_metadata": {
+        "data_classification": "internal",
+        "format": "Event JSON",
+        "protocol": "HTTPS webhook",
+        "retry_strategy": "Event Grid retry with dead-letter storage recommended",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "contains_document_uri": true
+        }
+      },
+      "flow_type": "event",
+      "description": "Event Grid invokes the serverless processor for the uploaded document."
+    },
+    {
+      "source": "azure_function",
+      "target": "document_intelligence",
+      "label": "Analyze document",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "Document URI and analysis request JSON",
+        "protocol": "HTTPS",
+        "retry_strategy": "Function-level retry for transient service failures",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "operation": "prebuilt or custom document analysis"
+        }
+      },
+      "flow_type": "request_response",
+      "description": "The function submits the document for structured extraction."
+    },
+    {
+      "source": "azure_function",
+      "target": "postgresql",
+      "label": "Persist extraction result",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "Relational rows",
+        "protocol": "PostgreSQL wire protocol",
+        "retry_strategy": "Transactional retry with duplicate document guard",
+        "encryption": "TLS in transit, database encryption at rest",
+        "metadata": {
+          "stores_confidence_scores": true
+        }
+      },
+      "flow_type": "database_write",
+      "description": "Normalized extracted fields are written to the reporting database."
+    },
+    {
+      "source": "postgresql",
+      "target": "dashboard",
+      "label": "Serve dashboard data",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "SQL result sets",
+        "protocol": "Database connector",
+        "retry_strategy": "Dashboard connector retry",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "read_pattern": "Aggregated and filtered reporting queries"
+        }
+      },
+      "flow_type": "query",
+      "description": "The dashboard reads curated structured records for business reporting."
+    }
+  ],
+  "groups": [
+    {
+      "id": "ingestion_group",
+      "label": "Ingestion",
+      "layer": "ingestion",
+      "node_ids": [
+        "user_upload",
+        "blob_storage"
+      ],
+      "description": "Entry point and durable landing zone for source documents."
+    },
+    {
+      "id": "processing_group",
+      "label": "Processing",
+      "layer": "processing",
+      "node_ids": [
+        "event_grid",
+        "azure_function",
+        "document_intelligence"
+      ],
+      "description": "Event-driven extraction and transformation services."
+    },
+    {
+      "id": "serving_group",
+      "label": "Serving",
+      "layer": "presentation",
+      "node_ids": [
+        "postgresql",
+        "dashboard",
+        "monitoring"
+      ],
+      "description": "Persistence, reporting, and operational visibility."
+    }
+  ],
+  "validation": {
+    "warnings": [],
+    "recommendations": [
+      "Add dead-letter storage for events that cannot be delivered after retries."
+    ],
+    "missing_details": []
+  },
+  "export_support": {
+    "supported_export_types": [
+      "json",
+      "react_flow",
+      "drawio",
+      "html_walkthrough"
+    ]
+  }
+}

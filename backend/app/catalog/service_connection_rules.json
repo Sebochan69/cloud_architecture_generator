@@ -1,0 +1,89 @@
+{
+  "rules": [
+    {
+      "source_category": "storage",
+      "target_category": "compute",
+      "reason": "Storage commonly triggers or feeds processing workloads."
+    },
+    {
+      "source_category": "eventing",
+      "target_category": "compute",
+      "reason": "Eventing services commonly activate compute handlers."
+    },
+    {
+      "source_category": "compute",
+      "target_category": "database",
+      "reason": "Compute services commonly write processed records to databases."
+    },
+    {
+      "source_category": "compute",
+      "target_category": "analytics",
+      "reason": "Compute services can publish processed outputs to analytics services."
+    },
+    {
+      "source_category": "ai",
+      "target_category": "vector_db",
+      "reason": "AI embedding services commonly feed vector indexes or retrieval stores."
+    },
+    {
+      "source_category": "ingestion",
+      "target_category": "queue",
+      "reason": "Ingestion layers commonly buffer work through queues for reliability."
+    },
+    {
+      "source_category": "queue",
+      "target_category": "worker",
+      "reason": "Queues commonly dispatch work to processing workers."
+    },
+    {
+      "source_category": "monitor",
+      "target_category": "all",
+      "reason": "Monitoring services should observe all production architecture layers."
+    },
+    {
+      "source_service": "Azure Event Grid",
+      "target_service": "Azure Functions",
+      "reason": "Event Grid commonly triggers Azure Functions."
+    },
+    {
+      "source_service": "Azure Blob Storage",
+      "target_service": "Azure Event Grid",
+      "reason": "Blob-created events are commonly routed through Event Grid."
+    },
+    {
+      "source_service": "Azure Service Bus",
+      "target_service": "Azure Functions",
+      "reason": "Azure Functions commonly consume Service Bus queue or topic messages."
+    },
+    {
+      "source_service": "Azure Functions",
+      "target_service": "Azure Database for PostgreSQL",
+      "reason": "Functions commonly persist processed results to PostgreSQL."
+    },
+    {
+      "source_service": "Azure Functions",
+      "target_service": "Azure SQL Database",
+      "reason": "Functions commonly persist operational records to SQL Database."
+    },
+    {
+      "source_service": "Azure OpenAI",
+      "target_service": "Azure AI Search",
+      "reason": "Azure OpenAI embeddings commonly feed Azure AI Search vector indexes."
+    },
+    {
+      "source_service": "Microsoft Fabric / Synapse",
+      "target_service": "Power BI",
+      "reason": "Curated analytics models are commonly served through Power BI."
+    },
+    {
+      "source_service": "Azure Monitor",
+      "target_category": "all",
+      "reason": "Azure Monitor should collect telemetry from production services."
+    },
+    {
+      "source_service": "Application Insights",
+      "target_category": "compute",
+      "reason": "Application Insights commonly traces compute request handling and dependencies."
+    }
+  ]
+}

@@ -1,0 +1,377 @@
+{
+  "template_id": "rag_pipeline",
+  "project": {
+    "name": "RAG Pipeline",
+    "description": "Indexes documents into a vector database and serves retrieval-backed chat responses.",
+    "cloud_provider": "Azure",
+    "architecture_type": "retrieval augmented generation pipeline",
+    "assumptions": [
+      "Documents are approved for indexing before ingestion.",
+      "Embedding and generation model selection will be decided in a later AI phase.",
+      "This template models deterministic infrastructure flow only."
+    ],
+    "open_questions": [
+      "What document access rules must be enforced at retrieval time?",
+      "What freshness target is required for indexed documents?"
+    ]
+  },
+  "requirements": {
+    "business_goal": "Enable users to ask questions over an approved document corpus with source-grounded retrieval.",
+    "data_sources": [
+      "Documents",
+      "Knowledge base exports"
+    ],
+    "outputs": [
+      "Vector index",
+      "API responses",
+      "Chat UI answers"
+    ],
+    "frequency": "On document upload or scheduled re-indexing",
+    "sensitivity": "May contain confidential internal knowledge and access-controlled documents."
+  },
+  "nodes": [
+    {
+      "id": "documents",
+      "label": "Documents",
+      "azure_service": "Document repository",
+      "category": "source",
+      "layer": "source",
+      "purpose": "Represents source documents approved for retrieval indexing.",
+      "inputs": [],
+      "outputs": [
+        "Document files",
+        "Document metadata",
+        "Access labels"
+      ],
+      "security_notes": [
+        "Confirm documents are approved for indexing.",
+        "Capture source permissions for future retrieval filtering.",
+        "Classify documents before ingestion."
+      ],
+      "reasoning": "Modeling the document corpus explicitly keeps governance and access control visible from the start."
+    },
+    {
+      "id": "blob_storage",
+      "label": "Blob Storage",
+      "azure_service": "Azure Blob Storage",
+      "category": "storage",
+      "layer": "ingestion",
+      "purpose": "Stores canonical document files for indexing workflows.",
+      "inputs": [
+        "Document files",
+        "Document metadata"
+      ],
+      "outputs": [
+        "Stored documents",
+        "Blob change events"
+      ],
+      "security_notes": [
+        "Use private containers.",
+        "Encrypt documents at rest.",
+        "Preserve source permission metadata with each object."
+      ],
+      "reasoning": "Blob Storage provides a durable document landing zone and supports event-driven re-indexing."
+    },
+    {
+      "id": "chunking_worker",
+      "label": "Chunking Worker",
+      "azure_service": "Azure Functions",
+      "category": "compute",
+      "layer": "indexing",
+      "purpose": "Splits documents into retrievable chunks and attaches metadata.",
+      "inputs": [
+        "Stored documents",
+        "Document metadata"
+      ],
+      "outputs": [
+        "Text chunks",
+        "Chunk metadata"
+      ],
+      "security_notes": [
+        "Use managed identity for storage access.",
+        "Avoid writing sensitive text to logs.",
+        "Validate file types before parsing."
+      ],
+      "reasoning": "A worker isolates deterministic parsing and chunking before any embedding service is introduced."
+    },
+    {
+      "id": "embedding_model",
+      "label": "Embedding Model",
+      "azure_service": "Future embedding service",
+      "category": "ai_service_placeholder",
+      "layer": "indexing",
+      "purpose": "Converts chunks into vector representations in a later AI implementation phase.",
+      "inputs": [
+        "Text chunks"
+      ],
+      "outputs": [
+        "Embedding vectors"
+      ],
+      "security_notes": [
+        "Do not send restricted content until model provider and data handling terms are approved.",
+        "Use private networking or approved endpoints when implemented.",
+        "Track which model generated each vector."
+      ],
+      "reasoning": "The graph reserves the embedding step so downstream storage contracts are clear without implementing AI yet."
+    },
+    {
+      "id": "vector_database",
+      "label": "Vector Database",
+      "azure_service": "Azure AI Search",
+      "category": "database",
+      "layer": "retrieval",
+      "purpose": "Stores vectors and metadata for similarity search.",
+      "inputs": [
+        "Embedding vectors",
+        "Chunk metadata"
+      ],
+      "outputs": [
+        "Ranked retrieval results"
+      ],
+      "security_notes": [
+        "Store document access labels with each chunk.",
+        "Restrict index administration access.",
+        "Encrypt index data at rest and in transit."
+      ],
+      "reasoning": "A managed search service can store vectors alongside metadata needed for filtered retrieval."
+    },
+    {
+      "id": "api",
+      "label": "API",
+      "azure_service": "Azure App Service",
+      "category": "application",
+      "layer": "serving",
+      "purpose": "Provides retrieval endpoints for applications and future chat workflows.",
+      "inputs": [
+        "User query",
+        "Ranked retrieval results"
+      ],
+      "outputs": [
+        "Retrieved passages",
+        "API response"
+      ],
+      "security_notes": [
+        "Authenticate callers.",
+        "Apply authorization filters before returning retrieved content.",
+        "Rate limit query endpoints."
+      ],
+      "reasoning": "An API boundary centralizes authentication, retrieval filtering, and response contracts."
+    },
+    {
+      "id": "chat_ui",
+      "label": "Chat UI",
+      "azure_service": "Static Web Apps",
+      "category": "interface",
+      "layer": "presentation",
+      "purpose": "Provides an end-user interface for submitting questions and viewing answers.",
+      "inputs": [
+        "User question",
+        "API response"
+      ],
+      "outputs": [
+        "Rendered answer",
+        "Source references"
+      ],
+      "security_notes": [
+        "Require user sign-in before querying protected content.",
+        "Display source references without exposing unauthorized documents.",
+        "Avoid storing sensitive chat history unless approved."
+      ],
+      "reasoning": "A separate UI keeps user interaction concerns independent from retrieval and indexing services."
+    },
+    {
+      "id": "monitoring",
+      "label": "Monitoring",
+      "azure_service": "Azure Monitor Application Insights",
+      "category": "observability",
+      "layer": "operations",
+      "purpose": "Tracks indexing jobs, retrieval latency, API errors, and UI failures.",
+      "inputs": [
+        "Application telemetry",
+        "Indexing telemetry"
+      ],
+      "outputs": [
+        "Alerts",
+        "Operational dashboards"
+      ],
+      "security_notes": [
+        "Do not log raw queries or retrieved content unless approved.",
+        "Restrict telemetry access."
+      ],
+      "reasoning": "Observability is needed to understand indexing freshness, query performance, and service failures."
+    }
+  ],
+  "edges": [
+    {
+      "source": "documents",
+      "target": "blob_storage",
+      "label": "Ingest documents",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "PDF, DOCX, HTML, TXT",
+        "protocol": "HTTPS or storage connector",
+        "retry_strategy": "Uploader retry with duplicate detection",
+        "encryption": "TLS in transit, storage encryption at rest",
+        "metadata": {
+          "preserve_permissions": true
+        }
+      },
+      "flow_type": "storage_write",
+      "description": "Approved source documents are stored in the document landing zone."
+    },
+    {
+      "source": "blob_storage",
+      "target": "chunking_worker",
+      "label": "Trigger chunking",
+      "payload_metadata": {
+        "data_classification": "internal",
+        "format": "Blob event JSON",
+        "protocol": "Event subscription",
+        "retry_strategy": "Event delivery retry with worker idempotency",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "event_name": "document_added_or_changed"
+        }
+      },
+      "flow_type": "event",
+      "description": "Document changes trigger deterministic parsing and chunking."
+    },
+    {
+      "source": "chunking_worker",
+      "target": "embedding_model",
+      "label": "Create embeddings",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "Text chunks JSON",
+        "protocol": "Future approved model endpoint",
+        "retry_strategy": "Worker retry with chunk-level checkpointing",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "ai_not_implemented": true,
+          "requires_future_provider_decision": true
+        }
+      },
+      "flow_type": "request_response",
+      "description": "Chunks are sent to a future approved embedding service once AI implementation is in scope."
+    },
+    {
+      "source": "embedding_model",
+      "target": "vector_database",
+      "label": "Store vectors",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "Vectors and metadata JSON",
+        "protocol": "Search index API",
+        "retry_strategy": "Idempotent upsert by chunk ID",
+        "encryption": "TLS in transit, index encryption at rest",
+        "metadata": {
+          "stores_access_labels": true
+        }
+      },
+      "flow_type": "database_write",
+      "description": "Embedding vectors and chunk metadata are upserted into the vector index."
+    },
+    {
+      "source": "chat_ui",
+      "target": "api",
+      "label": "Submit question",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "Query JSON",
+        "protocol": "HTTPS",
+        "retry_strategy": "Client retry for transient API failures",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "requires_authentication": true
+        }
+      },
+      "flow_type": "request_response",
+      "description": "Authenticated users submit questions through the chat interface."
+    },
+    {
+      "source": "api",
+      "target": "vector_database",
+      "label": "Retrieve relevant chunks",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "Vector or text search query",
+        "protocol": "Search API",
+        "retry_strategy": "API-level retry with timeout budget",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "permission_filter_required": true
+        }
+      },
+      "flow_type": "query",
+      "description": "The API searches the vector database while applying authorization filters."
+    },
+    {
+      "source": "api",
+      "target": "chat_ui",
+      "label": "Return answer payload",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "Answer JSON with source references",
+        "protocol": "HTTPS",
+        "retry_strategy": "No automatic replay for completed responses",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "contains_sources": true
+        }
+      },
+      "flow_type": "response",
+      "description": "The API returns retrieved content and response metadata for rendering in the UI."
+    }
+  ],
+  "groups": [
+    {
+      "id": "source_group",
+      "label": "Source Corpus",
+      "layer": "source",
+      "node_ids": [
+        "documents",
+        "blob_storage"
+      ],
+      "description": "Document intake and canonical storage."
+    },
+    {
+      "id": "indexing_group",
+      "label": "Indexing",
+      "layer": "indexing",
+      "node_ids": [
+        "chunking_worker",
+        "embedding_model",
+        "vector_database"
+      ],
+      "description": "Chunk creation, future embedding generation, and vector persistence."
+    },
+    {
+      "id": "serving_group",
+      "label": "Serving",
+      "layer": "serving",
+      "node_ids": [
+        "api",
+        "chat_ui",
+        "monitoring"
+      ],
+      "description": "Authenticated retrieval APIs, user interface, and operational visibility."
+    }
+  ],
+  "validation": {
+    "warnings": [
+      "Embedding model is a placeholder; AI implementation is intentionally out of scope for this phase."
+    ],
+    "recommendations": [
+      "Define retrieval-time authorization rules before production indexing."
+    ],
+    "missing_details": []
+  },
+  "export_support": {
+    "supported_export_types": [
+      "json",
+      "react_flow",
+      "drawio",
+      "html_walkthrough"
+    ]
+  }
+}

@@ -1,0 +1,318 @@
+{
+  "template_id": "etl_pipeline",
+  "project": {
+    "name": "ETL Pipeline",
+    "description": "Moves source data through raw, transformed, and curated zones for analytics.",
+    "cloud_provider": "Azure",
+    "architecture_type": "batch data pipeline",
+    "assumptions": [
+      "Source systems can be reached by Azure Data Factory integration runtime.",
+      "Data is processed on a scheduled basis.",
+      "Analytics consumers need curated datasets rather than direct raw access."
+    ],
+    "open_questions": [
+      "What are the required service-level objectives for each batch run?",
+      "Which source systems require private network connectivity?"
+    ]
+  },
+  "requirements": {
+    "business_goal": "Centralize operational data and publish trusted analytics-ready datasets.",
+    "data_sources": [
+      "Operational databases",
+      "CSV file drops",
+      "External APIs"
+    ],
+    "outputs": [
+      "Curated datasets",
+      "Analytics models"
+    ],
+    "frequency": "Hourly or daily scheduled batches",
+    "sensitivity": "Mixed internal and confidential business data."
+  },
+  "nodes": [
+    {
+      "id": "data_source",
+      "label": "Data Source",
+      "azure_service": "External source systems",
+      "category": "source",
+      "layer": "source",
+      "purpose": "Provides operational records for analytical processing.",
+      "inputs": [],
+      "outputs": [
+        "Source records",
+        "Change files",
+        "API responses"
+      ],
+      "security_notes": [
+        "Use least-privilege source credentials.",
+        "Prefer private connectivity for sensitive systems.",
+        "Track source data ownership."
+      ],
+      "reasoning": "Explicit source modeling clarifies ownership, access requirements, and upstream reliability constraints."
+    },
+    {
+      "id": "data_factory",
+      "label": "Azure Data Factory",
+      "azure_service": "Azure Data Factory",
+      "category": "orchestration",
+      "layer": "ingestion",
+      "purpose": "Schedules and orchestrates extraction from source systems.",
+      "inputs": [
+        "Pipeline schedule",
+        "Source connection metadata"
+      ],
+      "outputs": [
+        "Raw extracted data",
+        "Pipeline run status"
+      ],
+      "security_notes": [
+        "Use managed identity where supported.",
+        "Store connection secrets in Key Vault.",
+        "Restrict authoring access with role-based access control."
+      ],
+      "reasoning": "Data Factory is a managed orchestration service suited for scheduled ingestion and connector-based extraction."
+    },
+    {
+      "id": "raw_storage",
+      "label": "Raw Storage",
+      "azure_service": "Azure Data Lake Storage Gen2",
+      "category": "storage",
+      "layer": "raw",
+      "purpose": "Stores immutable source extracts for lineage and replay.",
+      "inputs": [
+        "Raw extracted data"
+      ],
+      "outputs": [
+        "Raw zone files"
+      ],
+      "security_notes": [
+        "Enable hierarchical namespace and storage encryption.",
+        "Restrict raw zone access to data engineering roles.",
+        "Apply retention and immutability policies where required."
+      ],
+      "reasoning": "A raw zone preserves original extracts and supports reprocessing if transformation logic changes."
+    },
+    {
+      "id": "transformation",
+      "label": "Transformation",
+      "azure_service": "Azure Databricks",
+      "category": "compute",
+      "layer": "transform",
+      "purpose": "Cleanses, joins, standardizes, and enriches raw data.",
+      "inputs": [
+        "Raw zone files"
+      ],
+      "outputs": [
+        "Curated datasets",
+        "Data quality metrics"
+      ],
+      "security_notes": [
+        "Use workspace access controls and cluster policies.",
+        "Avoid logging sensitive row-level values.",
+        "Use private endpoints for storage access where required."
+      ],
+      "reasoning": "A transformation compute layer isolates business rules and data quality checks from ingestion mechanics."
+    },
+    {
+      "id": "curated_storage",
+      "label": "Curated Storage",
+      "azure_service": "Azure Data Lake Storage Gen2",
+      "category": "storage",
+      "layer": "curated",
+      "purpose": "Stores governed analytics-ready datasets.",
+      "inputs": [
+        "Curated datasets"
+      ],
+      "outputs": [
+        "Conformed tables",
+        "Analytics files"
+      ],
+      "security_notes": [
+        "Apply dataset-level access control.",
+        "Partition data to support efficient and governed access.",
+        "Document data classifications and owners."
+      ],
+      "reasoning": "A curated storage layer gives analytics consumers stable, governed outputs."
+    },
+    {
+      "id": "analytics",
+      "label": "Analytics",
+      "azure_service": "Azure Synapse Analytics",
+      "category": "analytics",
+      "layer": "serving",
+      "purpose": "Queries curated data for reporting and exploration.",
+      "inputs": [
+        "Conformed tables",
+        "Analytics files"
+      ],
+      "outputs": [
+        "Reports",
+        "Analytical queries"
+      ],
+      "security_notes": [
+        "Use role-based access for workspaces and query endpoints.",
+        "Apply masking or row-level security for sensitive attributes.",
+        "Audit query access."
+      ],
+      "reasoning": "A dedicated analytics layer separates consumer query patterns from storage and transformation workloads."
+    },
+    {
+      "id": "monitoring",
+      "label": "Pipeline Monitoring",
+      "azure_service": "Azure Monitor",
+      "category": "observability",
+      "layer": "operations",
+      "purpose": "Monitors pipeline runs, failures, latency, and data quality alerts.",
+      "inputs": [
+        "Pipeline run status",
+        "Data quality metrics"
+      ],
+      "outputs": [
+        "Alerts",
+        "Operational dashboards"
+      ],
+      "security_notes": [
+        "Restrict operational log access.",
+        "Do not emit sensitive source data into logs."
+      ],
+      "reasoning": "Monitoring makes failed ingestion and transformation quality issues visible to operators."
+    }
+  ],
+  "edges": [
+    {
+      "source": "data_source",
+      "target": "data_factory",
+      "label": "Extract source data",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "SQL rows, CSV, JSON",
+        "protocol": "Connector-specific protocol",
+        "retry_strategy": "Pipeline activity retry policy",
+        "encryption": "TLS where supported by source",
+        "metadata": {
+          "ingestion_mode": "full or incremental"
+        }
+      },
+      "flow_type": "batch_extract",
+      "description": "Data Factory connects to source systems and extracts data on schedule."
+    },
+    {
+      "source": "data_factory",
+      "target": "raw_storage",
+      "label": "Write raw data",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "Parquet or delimited files",
+        "protocol": "Azure Storage API",
+        "retry_strategy": "Copy activity retry policy",
+        "encryption": "TLS in transit, storage encryption at rest",
+        "metadata": {
+          "zone": "raw",
+          "lineage_required": true
+        }
+      },
+      "flow_type": "storage_write",
+      "description": "Extracted source records are written unchanged to the raw zone."
+    },
+    {
+      "source": "raw_storage",
+      "target": "transformation",
+      "label": "Read raw files",
+      "payload_metadata": {
+        "data_classification": "confidential",
+        "format": "Parquet or delimited files",
+        "protocol": "ABFS",
+        "retry_strategy": "Job retry with checkpointing",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "read_pattern": "partitioned batch read"
+        }
+      },
+      "flow_type": "batch_read",
+      "description": "Transformation jobs read raw files for cleansing and standardization."
+    },
+    {
+      "source": "transformation",
+      "target": "curated_storage",
+      "label": "Publish curated data",
+      "payload_metadata": {
+        "data_classification": "internal",
+        "format": "Delta or Parquet",
+        "protocol": "ABFS",
+        "retry_strategy": "Idempotent overwrite or merge strategy",
+        "encryption": "TLS in transit, storage encryption at rest",
+        "metadata": {
+          "zone": "curated",
+          "quality_gate": "required"
+        }
+      },
+      "flow_type": "storage_write",
+      "description": "Cleaned and conformed datasets are written to the curated zone."
+    },
+    {
+      "source": "curated_storage",
+      "target": "analytics",
+      "label": "Serve curated datasets",
+      "payload_metadata": {
+        "data_classification": "internal",
+        "format": "External tables or analytical files",
+        "protocol": "SQL and storage connectors",
+        "retry_strategy": "Query retry at analytics client layer",
+        "encryption": "TLS in transit",
+        "metadata": {
+          "consumer_access": "analytics workspace"
+        }
+      },
+      "flow_type": "query",
+      "description": "Analytics users query curated data through a governed analytical endpoint."
+    }
+  ],
+  "groups": [
+    {
+      "id": "source_group",
+      "label": "Source",
+      "layer": "source",
+      "node_ids": [
+        "data_source"
+      ],
+      "description": "External and operational systems that provide input data."
+    },
+    {
+      "id": "data_platform_group",
+      "label": "Data Platform",
+      "layer": "data",
+      "node_ids": [
+        "data_factory",
+        "raw_storage",
+        "transformation",
+        "curated_storage"
+      ],
+      "description": "Ingestion, storage, and transformation services."
+    },
+    {
+      "id": "consumption_group",
+      "label": "Consumption",
+      "layer": "serving",
+      "node_ids": [
+        "analytics",
+        "monitoring"
+      ],
+      "description": "Analytics access and operational monitoring."
+    }
+  ],
+  "validation": {
+    "warnings": [],
+    "recommendations": [
+      "Define data quality thresholds and alert routing before production use."
+    ],
+    "missing_details": []
+  },
+  "export_support": {
+    "supported_export_types": [
+      "json",
+      "react_flow",
+      "drawio",
+      "html_walkthrough"
+    ]
+  }
+}
